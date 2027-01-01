@@ -1,13 +1,12 @@
-import storageRoutes from './routes/storage.routes.js';
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import pinoHttp from 'pino-http';
 
 import { env } from './config/env.js';
 
-
+import storageRoutes from './routes/storage.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import customerRoutes from './routes/customer.routes.js';
@@ -34,18 +33,39 @@ const app = express();
 
 app.disable('x-powered-by');
 
+// --------------------------------------------------
+// REQUEST LOGGING
+// --------------------------------------------------
+
+app.use((req, res, next) => {
+  const startTime = Date.now();
+
+  res.on('finish', () => {
+    console.log(JSON.stringify({
+      type: 'http_request',
+      method: req.method,
+      path: req.path,
+      statusCode: res.statusCode,
+      responseTime: Date.now() - startTime,
+      timestamp: new Date().toISOString()
+    }));
+  });
+
+  next();
+});
+
+// --------------------------------------------------
+// CORS CONFIGURATION
+// --------------------------------------------------
+
 const allowedOrigins = env.CORS_ORIGIN
   .split(',')
   .map(origin => origin.trim())
   .filter(Boolean);
 
-app.use(pinoHttp({
-  redact: [
-    'req.headers.authorization',
-    'req.headers.cookie',
-    'res.headers["set-cookie"]'
-  ]
-}));
+// --------------------------------------------------
+// SECURITY MIDDLEWARE
+// --------------------------------------------------
 
 app.use(helmet());
 
@@ -76,12 +96,22 @@ app.use(cors({
   ]
 }));
 
-app.use(express.json({ limit: '1mb' }));
+// --------------------------------------------------
+// BODY PARSING
+// --------------------------------------------------
+
+app.use(express.json({
+  limit: '1mb'
+}));
 
 app.use(express.urlencoded({
   extended: false,
   limit: '1mb'
 }));
+
+// --------------------------------------------------
+// RATE LIMITING
+// --------------------------------------------------
 
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -95,6 +125,10 @@ app.use(rateLimit({
   }
 }));
 
+// --------------------------------------------------
+// API ROOT
+// --------------------------------------------------
+
 app.get(env.API_PREFIX, (req, res) => {
   return res.json({
     success: true,
@@ -105,18 +139,37 @@ app.get(env.API_PREFIX, (req, res) => {
   });
 });
 
+// --------------------------------------------------
+// HEALTH ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/health`,
   healthRoutes
 );
+
+// --------------------------------------------------
+// AUTHENTICATION ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/auth`,
   authRoutes
 );
+
+// --------------------------------------------------
+// CUSTOMER ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/customers`,
   customerRoutes
 );
+
+// --------------------------------------------------
+// CATALOG ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/occasions`,
   occasionRoutes
@@ -131,38 +184,76 @@ app.use(
   `${env.API_PREFIX}/albums`,
   albumRoutes
 );
+
+app.use(
+  `${env.API_PREFIX}/mini-events`,
+  miniEventRoutes
+);
+
+// --------------------------------------------------
+// BOOKING ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/bookings`,
   bookingRoutes
 );
+
 app.use(
   `${env.API_PREFIX}/booking-events`,
   bookingEventRoutes
-);
-app.use(
-  `${env.API_PREFIX}/mini-events`,
-  miniEventRoutes
 );
 
 app.use(
   `${env.API_PREFIX}/mini-bookings`,
   miniBookingRoutes
 );
+
+// --------------------------------------------------
+// PAYMENT ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/payments`,
   paymentRoutes
 );
+
+// --------------------------------------------------
+// REPORT ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/reports`,
   reportRoutes
 );
+
+// --------------------------------------------------
+// MANAGEMENT ROUTES
+// --------------------------------------------------
+
 app.use(
   `${env.API_PREFIX}/management`,
   managementRoutes
 );
-app.use(`${env.API_PREFIX}/storage`, storageRoutes);
+
+// --------------------------------------------------
+// STORAGE ROUTES
+// --------------------------------------------------
+
+app.use(
+  `${env.API_PREFIX}/storage`,
+  storageRoutes
+);
+
+// --------------------------------------------------
+// ERROR HANDLING
+// --------------------------------------------------
 
 app.use(notFound);
 app.use(errorHandler);
+
+// --------------------------------------------------
+// EXPORT APPLICATION
+// --------------------------------------------------
 
 export default app;
