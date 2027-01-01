@@ -1,8 +1,8 @@
 const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL ||
-  'http://127.0.0.1:4100/api/v1'
-).replace(/\/+$/, '');
-
+  ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? 'http://127.0.0.1:4100/api/v1'
+    : 'https://susi-booking-management.susidigital20.workers.dev/api/v1'
+);
 let session = null;
 let refreshPromise = null;
 
