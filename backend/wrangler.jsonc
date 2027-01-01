@@ -4,8 +4,10 @@
   "name": "susi-booking-management",
   "main": "worker.js",
   "compatibility_date": "2026-12-31",
-  "compatibility_flags": [
-    "nodejs_compat_populate_process_env"
+ "compatibility_flags": [
+  "nodejs_compat",
+  "nodejs_compat_populate_process_env"
+
   ],
   "workers_dev": true,
   "observability": {
