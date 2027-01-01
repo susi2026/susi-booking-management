@@ -1,0 +1,129 @@
+/* ==========================================================================
+   Design tokens — SUSI Studio Stage
+   One source of truth for colour, type, space, radius, depth and motion.
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Studio backdrop (seamless paper) */
+  --wall-top: #f1efeb;
+  --wall-mid: #e4e1db;
+  --wall-floor: #d3cfc7;
+  --light-key: 255 244 222; /* warm softbox, r g b */
+  --light-fill: 214 226 255; /* cool fill */
+
+  /* Surfaces */
+  --surface: rgb(255 255 255 / 0.5);
+  --surface-solid: #ffffff;
+  --surface-2: rgb(255 255 255 / 0.4);
+  --surface-inset: rgb(23 24 28 / 0.035);
+  --glass-edge: rgb(255 255 255 / 0.7);
+  --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.85), inset 0 -1px 0 rgb(255 255 255 / 0.25);
+  --glass-pop: rgb(255 255 255 / 0.82); /* menus, dialogs: glass that must stay legible */
+  --line: rgb(23 24 28 / 0.09);
+  --line-strong: rgb(23 24 28 / 0.18);
+
+  /* Text */
+  --ink: #17181c;
+  --ink-soft: #3b3e46;
+  --muted: #6b6f78;
+  --on-brass: #231705;
+
+  /* Brand — brass */
+  --brass: #b9852f;
+  --brass-hi: #e6b95e;
+  --brass-lo: #8a5f1d;
+  --brass-soft: rgb(185 133 47 / 0.14);
+  --brass-grad: linear-gradient(135deg, #f0c872 0%, #cf9a3f 48%, #a8741f 100%);
+
+  /* Sidebar: defaults = Espresso. Other tones live in sidebar-themes.css / sidebar-theme.js */
+  --side-bg: linear-gradient(180deg, rgb(33 27 21 / 0.9) 0%, rgb(20 17 14 / 0.92) 60%, rgb(15 13 11 / 0.94) 100%);
+  --side-glow: rgb(230 185 94 / 0.18);
+  --side-ink: #f3ece1;
+  --side-muted: #b3a592;
+  --side-line: rgb(255 255 255 / 0.09);
+  --side-hover: rgb(255 255 255 / 0.08);
+  --side-accent: linear-gradient(135deg, #f0c872 0%, #cf9a3f 48%, #a8741f 100%);
+  --side-accent-hi: #f4cf85;
+  --side-on-accent: #231705;
+  --side-logo-filter: none;
+
+  /* Semantic */
+  --green: #1f7a52;
+  --green-soft: rgb(31 122 82 / 0.13);
+  --red: #b3372f;
+  --red-soft: rgb(179 55 47 / 0.12);
+  --amber-soft: rgb(185 133 47 / 0.15);
+
+  /* KPI tones */
+  --tone-customers: #c9892e;
+  --tone-bookings: #7a5bd0;
+  --tone-upcoming: #2f7fd1;
+  --tone-completed: #1f9d6b;
+  --tone-pending: #e0683f;
+
+  /* Depth */
+  --shadow-sm: 0 1px 2px rgb(20 16 10 / 0.06), 0 2px 8px rgb(20 16 10 / 0.05);
+  --shadow-md: 0 2px 4px rgb(20 16 10 / 0.05), 0 12px 32px -8px rgb(20 16 10 / 0.16);
+  --shadow-lg: 0 4px 8px rgb(20 16 10 / 0.06), 0 30px 70px -18px rgb(20 16 10 / 0.3);
+  --blur: blur(22px) saturate(1.6);
+
+  /* Type */
+  --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+
+  /* Space + shape */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --gap: 18px;
+
+  /* Layout */
+  --side-w: 264px;
+  --side-w-collapsed: 84px;
+  --top-h: 64px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --wall-top: #1a1c22;
+  --wall-mid: #111317;
+  --wall-floor: #0a0b0d;
+  --light-key: 255 190 110;
+  --light-fill: 110 140 255;
+
+  --surface: rgb(22 24 30 / 0.5);
+  --surface-solid: #1d1f26;
+  --surface-2: rgb(255 255 255 / 0.045);
+  --surface-inset: rgb(255 255 255 / 0.04);
+  --glass-edge: rgb(255 255 255 / 0.13);
+  --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 -1px 0 rgb(255 255 255 / 0.03);
+  --glass-pop: rgb(24 26 32 / 0.88);
+  --line: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.2);
+
+  --ink: #f4efe7;
+  --ink-soft: #d7d2c9;
+  --muted: #9a9fab;
+
+  --brass: #e0ac52;
+  --brass-hi: #f4cf85;
+  --brass-lo: #b98430;
+  --brass-soft: rgb(224 172 82 / 0.16);
+
+  --green: #62d4a0;
+  --green-soft: rgb(98 212 160 / 0.14);
+  --red: #ff8c84;
+  --red-soft: rgb(255 140 132 / 0.14);
+  --amber-soft: rgb(224 172 82 / 0.16);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 14px 34px -10px rgb(0 0 0 / 0.65);
+  --shadow-lg: 0 34px 80px -20px rgb(0 0 0 / 0.8);
+}

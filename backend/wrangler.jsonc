@@ -19,6 +19,6 @@
   "SUPABASE_URL": "https://qmnbyomsmyxidhphwybm.supabase.co",
   "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_-8V6JPUOPIeb8Z7N9-717Q_RLlO9rKx",
   "R2_BUCKET_NAME": "susi-studio-storage",
-  "CORS_ORIGIN": "https://susi-booking-management.susidigital20.workers.dev,http://127.0.0.1:4173,http://localhost:4173"
+ "CORS_ORIGIN": "https://susi-studio-frontend.susidigital20.workers.dev,http://127.0.0.1:4173,http://localhost:4173"
 }
 }

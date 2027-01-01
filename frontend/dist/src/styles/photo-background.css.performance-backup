@@ -1,0 +1,190 @@
+/* ==========================================================================
+   Photography backdrop — soft-focus slideshow + veil + bokeh (see photo-background.js)
+   Layers (back → front): slides · light leak · bokeh canvas · theme veil.
+   ========================================================================== */
+#photo-bg { position: fixed; inset: 0; z-index: -3; overflow: hidden; pointer-events: none; background: var(--wall-mid); }
+.ph-slide { position: absolute; inset: -4%; opacity: 0; transition: opacity 2.2s ease-in-out; will-change: opacity, transform; }
+.ph-slide.on { opacity: 1; }
+.ph-slide.prev { opacity: 0; }
+.ph-soft, .ph-sharp {
+  position: absolute; inset: 0; display: block; background: center / cover no-repeat;
+  transform: translate3d(calc(var(--mx, 0) * -14px), calc(var(--my, 0) * -10px), 0);
+  transition: transform 0.9s var(--ease);
+}
+.ph-sharp { opacity: 0; transition: opacity 1s, transform 0.9s var(--ease); }
+body.is-login .ph-sharp { opacity: 1; }
+body.is-login .ph-soft { opacity: 0; }
+/* Ken Burns: each slide drifts and breathes while it is visible */
+.ph-slide.on .ph-soft, .ph-slide.on .ph-sharp, .ph-slide.prev .ph-soft, .ph-slide.prev .ph-sharp { animation: kenburns 14s ease-out both; }
+@keyframes kenburns {
+  from { scale: 1.02; translate: 0 0; }
+  to { scale: 1.12; translate: calc(var(--px) * 1.6%) calc(var(--py) * 1.6%); }
+}
+.ph-leak {
+  position: absolute; inset: -30%; mix-blend-mode: screen; opacity: 0.55;
+  background: conic-gradient(from 210deg at 70% 20%, transparent 0 18%, rgb(255 190 120 / 0.28) 26%, transparent 38%, rgb(255 140 160 / 0.18) 60%, transparent 72%);
+  filter: blur(40px); animation: leak 24s ease-in-out infinite alternate;
+}
+@keyframes leak { to { transform: rotate(14deg) scale(1.15) translate(4%, 3%); opacity: 0.25; } }
+.ph-bokeh { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* veil keeps text and glass legible while letting colour and light through */
+.ph-veil {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, transparent 40%, rgb(30 20 8 / 0.16) 100%),
+    linear-gradient(180deg, rgb(250 247 242 / 0.62), rgb(246 241 233 / 0.74));
+}
+html[data-theme='dark'] .ph-veil {
+  background:
+    radial-gradient(120% 90% at 50% 0%, transparent 35%, rgb(0 0 0 / 0.45) 100%),
+    linear-gradient(180deg, rgb(10 11 14 / 0.6), rgb(8 9 12 / 0.72));
+}
+/* login: lighter veil so the photograph is the hero; the form sits on its own glass */
+body.is-login .ph-veil { background: linear-gradient(100deg, rgb(8 6 4 / 0.82) 0%, rgb(8 6 4 / 0.38) 52%, rgb(8 6 4 / 0.62) 100%); }
+html[data-theme='light'] body.is-login .ph-veil { background: linear-gradient(100deg, rgb(20 12 4 / 0.7) 0%, rgb(20 12 4 / 0.26) 52%, rgb(20 12 4 / 0.5) 100%); }
+body.is-login .ph-bokeh { mix-blend-mode: screen; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-slide { transition: none; }
+  .ph-slide.on .ph-soft, .ph-slide.on .ph-sharp, .ph-leak { animation: none; }
+}
+@media (max-width: 700px) { .ph-leak { display: none; } }
+
+/* Login: one static, pixel-sharp photograph. No slideshow, zoom, parallax, bokeh or blur,
+   because any scaling or filtering softens the picture. */
+body.is-login .ph-slide { display: none; }
+body.is-login .ph-slide:first-child { display: block; inset: 0; opacity: 1 !important; transition: none; }
+body.is-login .ph-slide .ph-sharp { opacity: 1; animation: none !important; scale: 1; translate: none; transform: none; transition: none; image-rendering: auto; }
+body.is-login .ph-soft, body.is-login .ph-bokeh, body.is-login .ph-leak { display: none; }
+
+/* ==========================================================================
+   v2.6.1 — animated glass aurora over the photo backdrop
+   Three soft colour orbs drift slowly; a fine glass sheen sweeps across.
+   Sits between the photo (-3) and the page (0); never blocks clicks.
+   ========================================================================== */
+body::before, body::after { content: ''; position: fixed; pointer-events: none; }
+body::before {
+  inset: -20%;
+  z-index: -2;
+  background:
+    radial-gradient(38% 34% at 18% 24%, rgb(255 196 140 / 0.42), transparent 70%),
+    radial-gradient(34% 32% at 82% 18%, rgb(255 150 180 / 0.34), transparent 70%),
+    radial-gradient(40% 36% at 62% 86%, rgb(150 190 255 / 0.30), transparent 70%);
+  filter: blur(30px) saturate(1.25);
+  animation: aurora 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+body::after {
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.16) 50%, transparent 62%);
+  background-size: 260% 100%;
+  animation: glass-sheen 16s linear infinite;
+  mix-blend-mode: soft-light;
+}
+html[data-theme='dark'] body::before {
+  background:
+    radial-gradient(38% 34% at 18% 24%, rgb(200 120 60 / 0.30), transparent 70%),
+    radial-gradient(34% 32% at 82% 18%, rgb(170 70 120 / 0.26), transparent 70%),
+    radial-gradient(40% 36% at 62% 86%, rgb(60 100 190 / 0.28), transparent 70%);
+}
+@keyframes aurora {
+  0%   { transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(4%, 3%, 0) rotate(6deg) scale(1.08); }
+  100% { transform: translate3d(-2%, 5%, 0) rotate(-5deg) scale(1.04); }
+}
+@keyframes glass-sheen { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+body.is-login::before, body.is-login::after { display: none; } /* keep the sign-in photo sharp */
+@media (prefers-reduced-motion: reduce) { body::before, body::after { animation: none; } }
+@media (max-width: 720px) { body::before { filter: blur(22px); animation-duration: 38s; } body::after { display: none; } }
+
+/* Glassier cards: brighter edge, a little more blur */
+:root { --blur: blur(26px) saturate(1.7); }
+.card, .overview-stat, .collection-tile { border-color: rgb(255 255 255 / 0.55); }
+html[data-theme='dark'] .card, html[data-theme='dark'] .overview-stat { border-color: rgb(255 255 255 / 0.12); }
+
+/* Phone field: brief flash when a letter is typed and removed */
+.input-rejected { animation: reject 0.6s; border-color: var(--red, #c0392b) !important; }
+@keyframes reject { 20%, 60% { translate: -3px 0; } 40%, 80% { translate: 3px 0; } }
+
+/* ==========================================================================
+   v2.6.2 — richer animated backdrop: lets the photograph show, adds drifting
+   colour orbs, floating light bubbles and a soft vignette.
+   ========================================================================== */
+.ph-veil {
+  background:
+    radial-gradient(120% 90% at 50% 0%, transparent 40%, rgb(30 20 8 / 0.14) 100%),
+    linear-gradient(180deg, rgb(250 247 242 / 0.40), rgb(246 241 233 / 0.58));
+}
+html[data-theme='dark'] .ph-veil {
+  background:
+    radial-gradient(120% 90% at 50% 0%, transparent 35%, rgb(0 0 0 / 0.42) 100%),
+    linear-gradient(180deg, rgb(10 11 14 / 0.46), rgb(8 9 12 / 0.62));
+}
+body::before {
+  background:
+    radial-gradient(34% 30% at 14% 22%, rgb(255 184 112 / 0.55), transparent 70%),
+    radial-gradient(30% 28% at 86% 14%, rgb(255 128 168 / 0.45), transparent 70%),
+    radial-gradient(36% 32% at 66% 88%, rgb(120 176 255 / 0.42), transparent 70%),
+    radial-gradient(26% 24% at 40% 58%, rgb(176 140 255 / 0.30), transparent 70%),
+    radial-gradient(22% 20% at 92% 62%, rgb(120 226 190 / 0.30), transparent 70%);
+  animation: aurora 20s ease-in-out infinite alternate;
+}
+html[data-theme='dark'] body::before {
+  background:
+    radial-gradient(34% 30% at 14% 22%, rgb(220 120 50 / 0.38), transparent 70%),
+    radial-gradient(30% 28% at 86% 14%, rgb(190 60 120 / 0.34), transparent 70%),
+    radial-gradient(36% 32% at 66% 88%, rgb(50 100 220 / 0.36), transparent 70%),
+    radial-gradient(26% 24% at 40% 58%, rgb(120 80 220 / 0.28), transparent 70%),
+    radial-gradient(22% 20% at 92% 62%, rgb(40 170 140 / 0.24), transparent 70%);
+}
+/* floating light bubbles (pure CSS, GPU transform only) */
+html::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle 46px at 12% 88%, rgb(255 255 255 / 0.34), transparent 70%),
+    radial-gradient(circle 30px at 30% 96%, rgb(255 220 180 / 0.40), transparent 70%),
+    radial-gradient(circle 64px at 58% 92%, rgb(255 255 255 / 0.26), transparent 70%),
+    radial-gradient(circle 38px at 78% 98%, rgb(255 190 210 / 0.38), transparent 70%),
+    radial-gradient(circle 24px at 92% 90%, rgb(255 255 255 / 0.36), transparent 70%);
+  animation: bubbles 18s linear infinite;
+  will-change: transform;
+}
+@keyframes bubbles {
+  from { transform: translate3d(0, 8vh, 0); opacity: 0; }
+  15% { opacity: 1; }
+  to { transform: translate3d(0, -112vh, 0); opacity: 0; }
+}
+body.is-login ~ *, html:has(body.is-login)::before { display: none; }
+@media (prefers-reduced-motion: reduce) { html::before { animation: none; opacity: 0.5; } }
+@media (max-width: 720px) { html::before { animation-duration: 26s; } }
+@media print { html::before { display: none !important; } }
+
+
+/* ==========================================================================
+   v2.6.3 — colour shift: champagne gold, soft aqua and lilac (less pink)
+   ========================================================================== */
+body::before {
+  background:
+    radial-gradient(34% 30% at 14% 22%, rgb(255 205 120 / 0.55), transparent 70%),
+    radial-gradient(30% 28% at 86% 14%, rgb(120 215 225 / 0.42), transparent 70%),
+    radial-gradient(36% 32% at 66% 88%, rgb(150 150 255 / 0.40), transparent 70%),
+    radial-gradient(26% 24% at 40% 58%, rgb(255 170 130 / 0.30), transparent 70%),
+    radial-gradient(22% 20% at 92% 62%, rgb(140 235 190 / 0.32), transparent 70%);
+}
+html[data-theme='dark'] body::before {
+  background:
+    radial-gradient(34% 30% at 14% 22%, rgb(210 150 40 / 0.36), transparent 70%),
+    radial-gradient(30% 28% at 86% 14%, rgb(30 150 170 / 0.34), transparent 70%),
+    radial-gradient(36% 32% at 66% 88%, rgb(80 80 220 / 0.34), transparent 70%),
+    radial-gradient(26% 24% at 40% 58%, rgb(200 100 60 / 0.26), transparent 70%),
+    radial-gradient(22% 20% at 92% 62%, rgb(40 170 120 / 0.24), transparent 70%);
+}
+html::before {
+  background:
+    radial-gradient(circle 46px at 12% 88%, rgb(255 255 255 / 0.34), transparent 70%),
+    radial-gradient(circle 30px at 30% 96%, rgb(255 230 170 / 0.42), transparent 70%),
+    radial-gradient(circle 64px at 58% 92%, rgb(255 255 255 / 0.26), transparent 70%),
+    radial-gradient(circle 38px at 78% 98%, rgb(190 240 245 / 0.42), transparent 70%),
+    radial-gradient(circle 24px at 92% 90%, rgb(255 255 255 / 0.36), transparent 70%);
+}
