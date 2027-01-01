@@ -1,7 +1,9 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+if (!process.env.CLOUDFLARE_WORKER) {
+  dotenv.config();
+}
 
 const schema = z.object({
   NODE_ENV: z.enum([
@@ -41,7 +43,7 @@ if (!result.success) {
     }))
   );
 
-  process.exit(1);
+  throw new Error('Invalid environment configuration');
 }
 
 export const env = result.data;
