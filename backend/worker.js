@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import { httpServerHandler } from 'cloudflare:node';
-
-import app from './app.js';
+import app from './src/app.js';
 
 const server = createServer(app);
 
-export default httpServerHandler(server);
+server.listen(4100);
+
+export default httpServerHandler({ port: 4100 });

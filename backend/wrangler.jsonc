@@ -1,15 +1,15 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "susi-booking-api",
-  "main": "src/worker.js",
+  "main": "worker.js",
   "compatibility_date": "2026-12-31",
   "workers_dev": true,
   "observability": {
     "enabled": true
   },
   "vars": {
-    "NODE_ENV": "production",
     "CLOUDFLARE_WORKER": "true",
+    "NODE_ENV": "production",
     "PORT": "4100",
     "API_PREFIX": "/api/v1",
     "R2_BUCKET_NAME": "susi-studio-storage",
