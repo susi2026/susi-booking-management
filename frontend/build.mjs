@@ -1,0 +1,1 @@
+import {cpSync,mkdirSync,rmSync} from 'node:fs';rmSync('dist',{recursive:true,force:true});mkdirSync('dist');for(const f of ['index.html','src'])cpSync(f,'dist/'+f,{recursive:true});cpSync('public','dist',{recursive:true});console.log('Static production files: dist/');

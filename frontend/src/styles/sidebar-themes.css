@@ -1,0 +1,89 @@
+/* ==========================================================================
+   Sidebar tones — presets selected with <html data-side="id">.
+   Espresso is the default (design-tokens.css). "Custom" colours are computed in sidebar-theme.js and
+   set inline on <html>, which wins over everything here.
+   ========================================================================== */
+html[data-side='midnight'] {
+  --side-bg: linear-gradient(180deg, rgb(28 44 88 / 0.9), rgb(10 15 32 / 0.94));
+  --side-glow: rgb(111 177 255 / 0.22);
+  --side-muted: #9fb2d6;
+  --side-accent: linear-gradient(135deg, #a9d3ff, #5a9df0 55%, #3a6fd0);
+  --side-accent-hi: #a9d3ff;
+  --side-on-accent: #07142e;
+}
+html[data-side='emerald'] {
+  --side-bg: linear-gradient(180deg, rgb(20 74 58 / 0.9), rgb(5 22 16 / 0.94));
+  --side-glow: rgb(79 211 160 / 0.22);
+  --side-muted: #98c4b3;
+  --side-accent: linear-gradient(135deg, #9bf0cc, #3fc690 55%, #1f9a6d);
+  --side-accent-hi: #9bf0cc;
+  --side-on-accent: #04241a;
+}
+html[data-side='plum'] {
+  --side-bg: linear-gradient(180deg, rgb(74 34 98 / 0.9), rgb(21 9 31 / 0.94));
+  --side-glow: rgb(203 134 245 / 0.22);
+  --side-muted: #c0a6d6;
+  --side-accent: linear-gradient(135deg, #e5bcff, #c07cf0 55%, #9150c8);
+  --side-accent-hi: #e5bcff;
+  --side-on-accent: #20082e;
+}
+html[data-side='rose'] {
+  --side-bg: linear-gradient(180deg, rgb(100 36 56 / 0.9), rgb(27 9 15 / 0.94));
+  --side-glow: rgb(245 147 147 / 0.22);
+  --side-muted: #d7a9b3;
+  --side-accent: linear-gradient(135deg, #ffc3c3, #f08a8a 55%, #d0575f);
+  --side-accent-hi: #ffc3c3;
+  --side-on-accent: #3a0a14;
+}
+html[data-side='graphite'] {
+  --side-bg: linear-gradient(180deg, rgb(62 66 77 / 0.9), rgb(16 17 20 / 0.94));
+  --side-glow: rgb(207 213 226 / 0.18);
+  --side-muted: #aeb4c2;
+  --side-accent: linear-gradient(135deg, #f1f3f8, #c3c9d6 55%, #8f97a8);
+  --side-accent-hi: #f1f3f8;
+  --side-on-accent: #14161b;
+}
+/* Pearl: light frosted glass with dark ink */
+html[data-side='pearl'] {
+  --side-bg: linear-gradient(180deg, rgb(255 255 255 / 0.74), rgb(232 225 212 / 0.7));
+  --side-glow: rgb(196 145 59 / 0.2);
+  --side-ink: #1d1a16;
+  --side-muted: #6a6358;
+  --side-line: rgb(0 0 0 / 0.09);
+  --side-hover: rgb(0 0 0 / 0.06);
+  --side-accent: linear-gradient(135deg, #f0c872, #cf9a3f 55%, #a8741f);
+  --side-accent-hi: #a8741f;
+  --side-on-accent: #231705;
+  --side-logo-filter: invert(1);
+}
+html[data-side='pearl'] .sidebar { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), var(--shadow-lg); }
+
+/* ---------- Picker (Settings → Appearance, top bar popover) ---------- */
+.tone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px; }
+.tone {
+  display: grid; gap: 7px; justify-items: center; padding: 10px 8px 9px;
+  border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
+  font-size: 0.78rem; font-weight: 600; color: var(--ink-soft);
+  transition: transform 0.3s var(--ease), border-color 0.25s, box-shadow 0.25s;
+}
+.tone:hover { transform: translateY(-3px); box-shadow: var(--shadow-sm); }
+.tone[aria-pressed='true'], .tone.custom.on { border-color: var(--brass); box-shadow: 0 0 0 3px var(--brass-soft); color: var(--ink); }
+/* a little sidebar: gradient body, accent pill, two nav lines */
+.tone-swatch {
+  position: relative; width: 44px; height: 58px; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(180deg, var(--a), var(--b));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 6px 12px -6px rgb(0 0 0 / 0.5);
+}
+.tone-swatch::before { content: ''; position: absolute; left: 7px; right: 7px; top: 10px; height: 8px; border-radius: 4px; background: var(--c); }
+.tone-swatch::after { content: ''; position: absolute; left: 7px; right: 14px; top: 26px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.35); box-shadow: 0 11px 0 rgb(255 255 255 / 0.22); }
+.tone.custom { position: relative; cursor: pointer; }
+.tone.custom .tone-swatch { background: conic-gradient(from 90deg, #f06, #fa0, #5d3, #0cf, #84f, #f06); }
+.tone.custom input[type='color'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tone.custom .tone-swatch::before, .tone.custom .tone-swatch::after { display: none; }
+.tone-menu { min-width: 300px; padding: 14px; }
+.tone-menu h3 { font-size: 0.82rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.tone-menu .tone-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tone-menu .tone { display: grid; justify-items: center; width: auto; padding: 8px 4px 7px; font-size: 0.7rem; }
+.tone-menu .tone:hover { background: var(--surface-inset); }
+.palette-wrap { position: relative; }
+.tone-title { margin: 20px 0 12px; font-size: 0.82rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
