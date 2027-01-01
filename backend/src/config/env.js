@@ -43,7 +43,12 @@ if (!result.success) {
     }))
   );
 
-  throw new Error('Invalid environment configuration');
+  throw new Error(
+  'Invalid environment configuration: ' +
+  result.error.issues
+    .map(issue => issue.path.join('.'))
+    .join(', ')
+);
 }
 
 export const env = result.data;
