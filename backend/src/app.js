@@ -2,7 +2,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 import { env } from './config/env.js';
 
@@ -16,6 +16,7 @@ import miniBookingRoutes from './routes/mini-booking.routes.js';
 import paymentRoutes from './routes/payment.routes.js';
 import reportRoutes from './routes/report.routes.js';
 import managementRoutes from './routes/management.routes.js';
+import teamRoutes from './routes/team.routes.js';
 
 import {
   notFound,
@@ -249,7 +250,37 @@ app.use(
 // ERROR HANDLING
 // --------------------------------------------------
 
+app.use(
+  `${env.API_PREFIX}/team`,
+  teamRoutes
+);
+
 app.use(notFound);
+
+// Handle team scheduling conflicts from booking routes.
+app.use((error, req, res, next) => {
+  if (error?.code === '23P01') {
+    return res.status(409).json({
+      success: false,
+      message:
+        'One or more assigned team members are already ' +
+        'booked during the selected time.'
+    });
+  }
+
+  if (
+    error?.code === 'P0001' &&
+    error.message?.startsWith('Team:')
+  ) {
+    return res.status(409).json({
+      success: false,
+      message: error.message.replace(/^Team:\s*/, '')
+    });
+  }
+
+  return next(error);
+});
+
 app.use(errorHandler);
 
 // --------------------------------------------------

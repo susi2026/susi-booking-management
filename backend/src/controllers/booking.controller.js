@@ -62,7 +62,7 @@ export async function createBooking(req, res, next) {
     const { events, ...booking } = req.body;
 
     const { data, error } = await supabaseAdmin.rpc(
-      'create_studio_booking',
+      'studio_create_booking_with_team',
       {
         p_data: {
           ...booking,

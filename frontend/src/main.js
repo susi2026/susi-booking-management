@@ -1,3 +1,15 @@
+import {
+  bookingStatusControl,
+  BOOKING_STATUSES
+} from './booking-status-menu.js';
+
+import {
+  chooseBookingTeam,
+  prepareBookingTeams,
+  withTeamPayload,
+  isTerminalBooking
+} from './booking-team.js';
+
 import { storageService } from './services/storage.service.js';
 import {matchesRecord} from './record-search.js';
 import {studioAlert, confirmAction, askName} from './studio-alerts.js';
@@ -31,6 +43,7 @@ import {
 import { customerService } from './services/customer.service.js';
 import { loadStudioData } from './services/studio-sync.js';
 import { normalizeCustomer } from './data-store.js';
+import { teamPage } from './team-management.js';
 import {icon} from './icons.js';
 import {paginateSheets} from './sheet-pagination.js';
 import {moveToTrash, restoreFromTrash, purge, emptyTrash, typeName, TRASH_TYPES} from './trash.js';
@@ -79,7 +92,32 @@ let focusMode = false,
 // 2.7.1: older mini bookings get items, payments and a reference number.
 state.miniBookings = (state.miniBookings || []).map((b) => normalizeMiniBooking(b, state.miniEvents));
 for (const b of state.miniBookings) if (!b.ref) b.ref = nextMiniRef(state.miniBookings);
-const occasionNames = () => state.occasions;
+const occasionNames = () => {
+  const archived = new Set(
+    (state.backendTrash || [])
+      .filter(row => row.entity_type === 'occasions')
+      .map(row => row.label)
+  );
+
+  return (state.occasions || []).filter(
+    name => !archived.has(name)
+  );
+};
+
+const availablePackages = () => {
+  const activeOccasions = new Set(occasionNames());
+
+  return state.packages.filter(
+    p => activeOccasions.has(p.occasion)
+  );
+};
+
+const historicalOccasionNames = () => [
+  ...new Set([
+    ...occasionNames(),
+    ...state.bookings.map(b => b.occasion).filter(Boolean)
+  ])
+];
 const isWedding = (o) => (state.weddingOccasions || ['Wedding']).includes(o);
 let dashboardPeriod = 'Last 6 Months',
   profileOpen = false,
@@ -93,8 +131,10 @@ const newestFirst = (list) =>
     .sort((a, b) => String(b[0].date || '').localeCompare(String(a[0].date || '')) || b[1] - a[1])
     .map(([x]) => x);
 const statusSelect = (b) =>
-  `<select class="status-select s-${esc(String(b.status).toLowerCase())}" data-status-id="${esc(b.id)}" aria-label="Change status for ${esc(b.name)}">${opt(statuses, b.status)}</select>`;
-const statuses = ['Pending', 'Confirmed', 'Scheduled', 'Completed', 'Cancelled'];
+  bookingStatusControl(b, 'main');
+
+const statuses = BOOKING_STATUSES;
+
 const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -187,9 +227,9 @@ async function synchronizeStudio() {
     n => !removed.has(n)
   );
 
-  state.weddingOccasions = (
-    state.weddingOccasions || []
-  ).filter(n => !removed.has(n));
+  state.weddingOccasions = [
+    ...new Set(state.weddingOccasions || [])
+  ];
 
   for (const p of state.packages) {
     if (typeof p.isActive === 'boolean') {
@@ -476,12 +516,12 @@ async function updateEvents(b, old) {
       if (previous) {
         await bookingEventService.update(
           previous.id,
-          eventPayload(e, b)
+          withTeamPayload(eventPayload(e, b), e)
         );
       } else {
         await bookingEventService.create(
           b.id,
-          eventPayload(e, b)
+          withTeamPayload(eventPayload(e, b), e)
         );
       }
     } else if (
@@ -595,7 +635,15 @@ async function commitBooking(
       );
     }
 
-    serverId = old.id;
+    if (!await prepareBookingTeams(
+        b,
+        old,
+        eventPayload
+      )) {
+        return;
+      }
+
+      serverId = old.id;
 
     await bookingService.update(
       serverId,
@@ -638,7 +686,15 @@ async function commitBooking(
       Math.round(-discount * 100) / 100
     );
 
-    const customerId = await bookingCustomer(b);
+    if (!await prepareBookingTeams(
+        b,
+        null,
+        eventPayload
+      )) {
+        return;
+      }
+
+      const customerId = await bookingCustomer(b);
 
     const response = await bookingService.create({
       ...fields,
@@ -657,7 +713,7 @@ async function commitBooking(
 
       events: b.events
         .filter(e => e.selected)
-        .map(e => eventPayload(e, b))
+        .map(e => withTeamPayload(eventPayload(e, b), e))
     });
 
     serverId = response.data?.id;
@@ -777,7 +833,29 @@ async function saveMiniBooking(record) {
       );
     }
 
-    serverId = old.id;
+    if (!isTerminalBooking(old.status)) {
+
+        const selectedTeam = await chooseBookingTeam({
+          type: 'mini',
+          id: old.id,
+          title: 'Assign Team - Mini Booking',
+          date: record.date,
+          start: record.start,
+          end: record.end
+        });
+
+        if (!selectedTeam) return;
+
+        fields.details = withTeamPayload(
+          fields,
+          {
+            _studioSelectedTeam: selectedTeam
+          }
+        ).details;
+
+      }
+
+      serverId = old.id;
 
     await miniBookingService.update(
       serverId,
@@ -793,7 +871,24 @@ async function saveMiniBooking(record) {
       );
     }
 
-    const discount =
+    const selectedTeam = await chooseBookingTeam({
+        type: 'mini',
+        title: 'Assign Team - Mini Booking',
+        date: record.date,
+        start: record.start,
+        end: record.end
+      });
+
+      if (!selectedTeam) return;
+
+      fields.details = withTeamPayload(
+        fields,
+        {
+          _studioSelectedTeam: selectedTeam
+        }
+      ).details;
+
+      const discount =
       num(card.price) - miniTotal(record);
 
     const additionalCharges = Math.max(
@@ -1174,6 +1269,7 @@ function nav() {
         ['Mini Events', 'spark'],
         ['Albums', 'album'],
         ['Customers', 'users'],
+         ['Team Management', 'teamPage'],
         ['Calendar', 'calendar'],
       ],
     ],
@@ -1639,7 +1735,7 @@ function paginated(a) {
   };
 }
 function packages() {
-  let list = state.packages.filter(
+  let list = availablePackages().filter(
     (p) => (filter === 'All' || p.occasion === filter) && matches(p.name, p.occasion, p.price),
   );
   return (
@@ -1649,7 +1745,7 @@ function packages() {
       'Create, update and view your photography collections.',
       `<div class="row-actions">${btn('Add occasion', 'new-occasion', '', 'plus')}${btn('Add new package', 'new-package', '', 'plus', 'primary')}</div>`,
     ) +
-    `<div class="stats">${stat(state.packages.length, 'Total packages', 'box', 'Across all occasions')}${stat(state.packages.filter((p) => p.active).length, 'Active packages', 'check', 'Available for booking')}${stat(occasionNames().length, 'Occasions', 'calendar', 'Studio categories')}${stat(state.packages.filter((p) => !p.active).length, 'Inactive packages', 'clock', 'Hidden from new bookings')}</div><section class="card">${filters(['All', ...occasionNames()])}<div class="package-grid">${list.length ? list.map((p) => `<article class="package-card"><div class="package-media"><div class="package-glow"></div><img class="collection-cover-img" src="${collectionImage(p.occasion)}" alt="" loading="lazy"><div class="grid-cover-brand"><img src="./art/susi-logo-white.png" alt="SUSI"><small>PHOTOGRAPHY</small></div><div class="package-tag">${badge(p.active ? 'Active' : 'Inactive')}</div></div><div class="package-info"><div class="eyebrow">${esc(p.occasion)}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)}</div><p>${p.contents.length} contents · ${p.events.length} events</p><div class="package-actions">${btn('View', 'view-package', p.id, 'eye')}${btn('', 'edit-package', p.id, 'edit', 'icon-btn')}${btn('', 'delete-package', p.id, 'trash', 'icon-btn danger')}</div></div></article>`).join('') : empty('No matching packages')}</div></section>`
+    `<div class="stats">${stat(availablePackages().length, 'Total packages', 'box', 'Across all occasions')}${stat(availablePackages().filter((p) => p.active).length, 'Active packages', 'check', 'Available for booking')}${stat(occasionNames().length, 'Occasions', 'calendar', 'Studio categories')}${stat(availablePackages().filter((p) => !p.active).length, 'Inactive packages', 'clock', 'Hidden from new bookings')}</div><section class="card">${filters(['All', ...occasionNames()])}<div class="package-grid">${list.length ? list.map((p) => `<article class="package-card"><div class="package-media"><div class="package-glow"></div><img class="collection-cover-img" src="${collectionImage(p.occasion)}" alt="" loading="lazy"><div class="grid-cover-brand"><img src="./art/susi-logo-white.png" alt="SUSI"><small>PHOTOGRAPHY</small></div><div class="package-tag">${badge(p.active ? 'Active' : 'Inactive')}</div></div><div class="package-info"><div class="eyebrow">${esc(p.occasion)}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)}</div><p>${p.contents.length} contents · ${p.events.length} events</p><div class="package-actions">${btn('View', 'view-package', p.id, 'eye')}${btn('', 'edit-package', p.id, 'edit', 'icon-btn')}${btn('', 'delete-package', p.id, 'trash', 'icon-btn danger')}</div></div></article>`).join('') : empty('No matching packages')}</div></section>`
   );
 }
 function occasionPage() {
@@ -1773,10 +1869,10 @@ function miniEventsPage() {
         .join('')}</div>`
     : empty('No mini events yet');
   const rows = sold.length
-    ? `<div class="table-wrap"><table><thead><tr><th>Actions</th><th>Customer</th><th>Date</th><th>Mini event</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>${sold
+    ? `<div class="table-wrap"><table><thead><tr><th>Actions</th><th>Customer</th><th>Date</th><th>Mini event</th><th>Total</th><th>Paid</th><th>Balance</th><th>Booking Status</th><th>Payment Status</th></tr></thead><tbody>${sold
         .map(
           (x) =>
-            `<tr><td><div class="row-actions">${btn('', 'mini-pay', x.id, 'wallet', 'icon-btn')}${btn('', 'print-mini-bill', x.id, 'print', 'icon-btn')}${btn('', 'edit-mini-booking', x.id, 'edit', 'icon-btn')}${btn('', 'delete-mini-booking', x.id, 'trash', 'icon-btn danger')}</div></td><td><b>${esc(x.name)}</b><small>${esc(x.ref)} · ${esc(x.phone)}</small></td><td>${esc(x.date)}<small>${esc(miniTimeText(x))}</small></td><td>${esc(x.eventName)}${x.location ? `<small>${esc(x.location)}</small>` : ''}${x.album ? `<small>Album: ${esc(x.album.name)}</small>` : ''}</td><td>${money(miniTotal(x))}</td><td>${money(miniPaid(x))}</td><td>${money(miniBalance(x))}</td><td>${badge(x.status === 'Cancelled' ? 'Cancelled' : miniStatus(x))}</td></tr>`,
+            `<tr><td><div class="row-actions">${btn('', 'mini-pay', x.id, 'wallet', 'icon-btn')}${btn('', 'print-mini-bill', x.id, 'print', 'icon-btn')}${btn('', 'edit-mini-booking', x.id, 'edit', 'icon-btn')}${btn('', 'delete-mini-booking', x.id, 'trash', 'icon-btn danger')}</div></td><td><b>${esc(x.name)}</b><small>${esc(x.ref)} · ${esc(x.phone)}</small></td><td>${esc(x.date)}<small>${esc(miniTimeText(x))}</small></td><td>${esc(x.eventName)}${x.location ? `<small>${esc(x.location)}</small>` : ''}${x.album ? `<small>Album: ${esc(x.album.name)}</small>` : ''}</td><td>${money(miniTotal(x))}</td><td>${money(miniPaid(x))}</td><td>${money(miniBalance(x))}</td><td>${bookingStatusControl(x, 'mini')}</td><td>${badge(miniStatus(x))}</td></tr>`,
         )
         .join('')}</tbody></table></div>`
     : empty('No mini bookings yet');
@@ -1861,7 +1957,82 @@ function customers() {
     `<section class="card">${filters(['All'])}${a.length ? `<div class="table-wrap"><table><thead><tr><th>Actions</th><th>Client name</th><th>Phone</th><th>WhatsApp</th><th>Email</th><th>Bookings</th></tr></thead><tbody>${p.rows.map((c) => `<tr><td><div class="row-actions">${btn('', 'edit-customer', c.id, 'edit', 'icon-btn')}${btn('', 'delete-customer', c.id, 'trash', 'icon-btn danger')}</div></td><td><b>${esc(c.name)}</b><small>${esc(c.address)}</small></td><td>${esc(c.phone)}</td><td>${esc(c.whatsapp)}</td><td>${esc(c.email)}</td><td>${state.bookings.filter((b) => b.customerId === c.id).length}</td></tr>`).join('')}</tbody></table></div>${p.html}` : empty('No customers yet')}</section>`
   );
 }
-const scopedEvents = (scope) => filterByScope(allEvents(), scope, today());
+function calendarEvents() {
+  const miniRecords = state.miniBookings || [];
+
+  const miniIds = new Set(
+    miniRecords.map(item => item.id)
+  );
+
+  const mainEvents = allEvents()
+    .filter(event =>
+      event.date &&
+      event.booking &&
+      event.booking.status !== 'Cancelled' &&
+      event.status !== 'Cancelled' &&
+      !miniIds.has(event.booking.id)
+    )
+    .map(event => ({
+      ...event,
+
+      calendarType: 'main',
+
+      booking: {
+        ...event.booking,
+
+        status: event.status === 'Completed'
+          ? 'Completed'
+          : event.booking.status
+      }
+    }));
+
+  const miniEvents = miniRecords
+    .filter(item =>
+      item.date &&
+      item.status !== 'Cancelled'
+    )
+    .map(item => ({
+      id: item.id,
+
+      calendarType: 'mini',
+
+      date: item.date,
+      start: item.start || '',
+      end: item.end || '',
+
+      label: item.eventName || 'Mini Event',
+
+      location: item.location || '',
+
+      booking: {
+        ...item,
+
+        occasion: 'Mini Events',
+
+        status: item.status || 'Pending'
+      }
+    }));
+
+  return [
+    ...mainEvents,
+    ...miniEvents
+  ];
+}
+
+function calendarOccasionNames() {
+  return [...new Set([
+    ...occasionNames(),
+
+    ...calendarEvents()
+      .map(event => event.booking.occasion)
+      .filter(Boolean),
+
+    'Mini Events'
+  ])];
+}
+
+const scopedEvents = (scope) =>
+  filterByScope(calendarEvents(), scope, today());
 function focusCalendar(scope) {
   calendarScope = scope;
   const dates = scopedEvents(scope)
@@ -1874,6 +2045,9 @@ function focusCalendar(scope) {
 }
 const calendarTones = ['#aa6a40', '#8a64b0', '#438878', '#557cb7', '#b77940', '#a45b74'];
 function calendarTone(o) {
+  if (o === 'Mini Events') {
+    return '#168b91';
+  }
   return calendarTones[Math.max(0, occasionNames().indexOf(o)) % calendarTones.length];
 }
 function dateKey(y, m, d) {
@@ -1893,8 +2067,8 @@ function calendar() {
     todayKey = today(),
     monthName = month.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
   // Summary cards: the whole studio for the month on screen, independent of tabs, search and filters.
-  const stats = monthStats(allEvents(), prefix, todayKey);
-  const visible = allEvents().filter(
+  const stats = monthStats(calendarEvents(), prefix, todayKey);
+  const visible = calendarEvents().filter(
     (e) =>
       e.date &&
       (calendarOccasion === 'All' || e.booking.occasion === calendarOccasion) &&
@@ -1913,7 +2087,7 @@ function calendar() {
         .map((e) => {
           const phase = eventPhase(e, todayKey);
           const d = new Date(e.date + 'T12:00:00');
-          return `<button class="month-event is-${phase}" data-act="view-booking" data-id="${esc(e.booking.id)}" style="--event-tone:${calendarTone(e.booking.occasion)}"><span class="me-date"><b>${d.getDate()}</b><small>${d.toLocaleDateString('en-GB', {weekday: 'short'})}</small></span><span class="me-info"><strong>${esc(e.label)}</strong><span>${esc(e.booking.name)} · ${esc(e.booking.phone || '')}</span></span><span class="me-meta"><span>${icon('clock')} ${esc(e.start || 'Time TBD')}</span><span>${icon('pin')} ${esc(e.location || e.booking.location || 'Location TBD')}</span></span><span class="me-tags"><span class="occasion-pill">${esc(e.booking.occasion)}</span><span class="phase-pill ${phase}">${phaseLabel[phase]}</span></span></button>`;
+          return `<button class="month-event is-${phase}" data-act="${e.calendarType === 'mini' ? 'edit-mini-booking' : 'view-booking'}" data-id="${esc(e.booking.id)}" style="--event-tone:${calendarTone(e.booking.occasion)}"><span class="me-date"><b>${d.getDate()}</b><small>${d.toLocaleDateString('en-GB', {weekday: 'short'})}</small></span><span class="me-info"><strong>${esc(e.label)}</strong><span>${esc(e.booking.name)} · ${esc(e.booking.phone || '')}</span></span><span class="me-meta"><span>${icon('clock')} ${esc(e.start || 'Time TBD')}</span><span>${icon('pin')} ${esc(e.location || e.booking.location || 'Location TBD')}</span></span><span class="me-tags"><span class="occasion-pill">${esc(e.booking.occasion)}</span><span class="phase-pill ${phase}">${phaseLabel[phase]}</span></span></button>`;
         })
         .join('')}</div>`
     : `<div class="agenda-empty">${icon('calendar')}<strong>No ${calendarScope === 'All' ? '' : calendarScope.toLowerCase() + ' '}events in ${esc(monthName)}</strong><span>Events appear here automatically when you book them with a date.</span></div>`;
@@ -1926,7 +2100,7 @@ function calendar() {
       .slice(0, 2)
       .map(
         (e) =>
-          `<button class="studio-event-chip" style="--event-tone:${calendarTone(e.booking.occasion)}" data-act="view-booking" data-id="${esc(e.booking.id)}" title="${esc(e.label + ' · ' + e.booking.name + ' · ' + (e.start || 'TBD') + ' · ' + (e.location || 'Location TBD'))}"><i></i><span><b>${esc(e.start || 'TBD')}</b> ${esc(e.label)}</span></button>`,
+          `<button class="studio-event-chip" style="--event-tone:${calendarTone(e.booking.occasion)}" data-act="${e.calendarType === 'mini' ? 'edit-mini-booking' : 'view-booking'}" data-id="${esc(e.booking.id)}" title="${esc(e.label + ' · ' + e.booking.name + ' · ' + (e.start || 'TBD') + ' · ' + (e.location || 'Location TBD'))}"><i></i><span><b>${esc(e.start || 'TBD')}</b> ${esc(e.label)}</span></button>`,
       )
       .join(
         '',
@@ -1936,7 +2110,7 @@ function calendar() {
     ? dayEvents
         .map(
           (e) =>
-            `<button class="agenda-event" data-act="view-booking" data-id="${esc(e.booking.id)}" style="--event-tone:${calendarTone(e.booking.occasion)}"><span class="agenda-img"><img src="${collectionImage(e.booking.occasion)}" alt=""></span><span class="agenda-info"><small>${esc(e.booking.occasion)} · ${esc(e.start || 'Time TBD')}</small><strong>${esc(e.label)}</strong><span>${esc(e.booking.name)} · ${esc(e.booking.phone || '')}</span><span>${esc(e.location || e.booking.location || 'Location TBD')}</span></span>${icon('arrow')}</button>`,
+            `<button class="agenda-event" data-act="${e.calendarType === 'mini' ? 'edit-mini-booking' : 'view-booking'}" data-id="${esc(e.booking.id)}" style="--event-tone:${calendarTone(e.booking.occasion)}"><span class="agenda-img"><img src="${collectionImage(e.booking.occasion)}" alt=""></span><span class="agenda-info"><small>${esc(e.booking.occasion)} · ${esc(e.start || 'Time TBD')}</small><strong>${esc(e.label)}</strong><span>${esc(e.booking.name)} · ${esc(e.booking.phone || '')}</span><span>${esc(e.location || e.booking.location || 'Location TBD')}</span></span>${icon('arrow')}</button>`,
         )
         .join('')
     : `<div class="agenda-empty">${icon('calendar')}<strong>No events on this date</strong><span>Select another day to see its schedule.</span></div>`;
@@ -1947,7 +2121,7 @@ function calendar() {
       'Plan your photography sessions and explore your upcoming events.',
       `<div class="record-search-actions">${controls}${searchBox()}</div>`,
     ) +
-    `<div class="calendar-summary"><div>${icon('calendar')}<span><small>Events this month</small><strong>${stats.total}</strong></span></div><div>${icon('clock')}<span><small>Upcoming this month</small><strong>${stats.upcoming}</strong></span></div><div>${icon('check')}<span><small>Completed this month</small><strong>${stats.completed}</strong></span></div></div><div class="studio-calendar-layout"><section class="card studio-calendar-card"><div class="studio-calendar-toolbar"><div><span class="eyebrow">MONTHLY SCHEDULE</span><h2>${monthName}</h2></div><div class="studio-calendar-controls"><label><span class="sr-only">Filter by occasion</span><select data-calendar-occasion aria-label="Filter by occasion">${opt(['All', ...occasionNames()], calendarOccasion)}</select></label>${btn('‹', 'month-prev')}${btn('Today', 'month-now')}${btn('›', 'month-next')}</div></div><div class="studio-calendar-grid">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="studio-weekday">${d}</div>`).join('')}${grid}</div><div class="studio-calendar-legend">${occasionNames()
+    `<div class="calendar-summary"><div>${icon('calendar')}<span><small>Events this month</small><strong>${stats.total}</strong></span></div><div>${icon('clock')}<span><small>Upcoming this month</small><strong>${stats.upcoming}</strong></span></div><div>${icon('check')}<span><small>Completed this month</small><strong>${stats.completed}</strong></span></div></div><div class="studio-calendar-layout"><section class="card studio-calendar-card"><div class="studio-calendar-toolbar"><div><span class="eyebrow">MONTHLY SCHEDULE</span><h2>${monthName}</h2></div><div class="studio-calendar-controls"><label><span class="sr-only">Filter by occasion</span><select data-calendar-occasion aria-label="Filter by occasion">${opt(['All', ...calendarOccasionNames()], calendarOccasion)}</select></label>${btn('‹', 'month-prev')}${btn('Today', 'month-now')}${btn('›', 'month-next')}</div></div><div class="studio-calendar-grid">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="studio-weekday">${d}</div>`).join('')}${grid}</div><div class="studio-calendar-legend">${calendarOccasionNames()
       .map((o) => `<span><i style="background:${calendarTone(o)}"></i>${esc(o)}</span>`)
       .join(
         '',
@@ -1997,7 +2171,7 @@ function reportControls() {
   const r = reportState;
   const sel = (key, label, items, labels = {}) =>
     `<label class="field"><span>${label}</span><select data-rep="${key}">${items.map((x) => `<option value="${esc(x)}" ${x === r[key] ? 'selected' : ''}>${esc(labels[x] || x)}</option>`).join('')}</select></label>`;
-  return `<div class="report-controls"><div class="tabs" role="group" aria-label="Report period">${RANGES.map((x) => `<button type="button" class="${r.range === x ? 'active' : ''}" aria-pressed="${r.range === x}" data-act="report-range" data-id="${x}">${x}</button>`).join('')}</div><div class="report-fields">${r.range === 'Custom' ? `<label class="field"><span>From</span><input type="date" data-rep="from" value="${esc(r.from)}"></label><label class="field"><span>To</span><input type="date" data-rep="to" value="${esc(r.to)}"></label>` : ''}${sel('basis', 'Date based on', Object.keys(BASIS), BASIS)}${sel('occasion', 'Occasion', ['All', ...occasionNames()])}${sel('status', 'Status', ['All', ...statuses])}<label class="check-row report-pay"><input type="checkbox" data-rep="pay" ${r.pay ? 'checked' : ''}> Include payment columns</label></div></div>`;
+  return `<div class="report-controls"><div class="tabs" role="group" aria-label="Report period">${RANGES.map((x) => `<button type="button" class="${r.range === x ? 'active' : ''}" aria-pressed="${r.range === x}" data-act="report-range" data-id="${x}">${x}</button>`).join('')}</div><div class="report-fields">${r.range === 'Custom' ? `<label class="field"><span>From</span><input type="date" data-rep="from" value="${esc(r.from)}"></label><label class="field"><span>To</span><input type="date" data-rep="to" value="${esc(r.to)}"></label>` : ''}${sel('basis', 'Date based on', Object.keys(BASIS), BASIS)}${sel('occasion', 'Occasion', ['All', ...historicalOccasionNames()])}${sel('status', 'Status', ['All', ...statuses])}<label class="check-row report-pay"><input type="checkbox" data-rep="pay" ${r.pay ? 'checked' : ''}> Include payment columns</label></div></div>`;
 }
 function reportTable(list) {
   if (!list.length) return empty('No bookings match these filters');
@@ -2227,7 +2401,7 @@ function settings() {
 }
 const stages = ['Information', 'Selected package', 'Contract'];
 function packageChoices(b) {
-  const available = state.packages.filter((p) => p.occasion === b.occasion && p.active);
+  const available = availablePackages().filter((p) => p.occasion === b.occasion && p.active);
   if (b.package && !available.some((p) => p.id === b.package.id)) available.unshift(b.package);
   return `<section class="package-picker" id="booking-package-picker" tabindex="-1"><div class="picker-heading"><div><h3>Choose a collection *</h3><p class="muted">View the package, customize its contents and events, then select it.</p></div><span class="badge">${available.length} collections</span></div><div class="choice-grid premium-choices">${available.map((p, i) => `<article class="choice premium-choice ${b.package?.id === p.id ? 'chosen' : ''}" style="--delay:${Math.min(i, 8) * 45}ms"><div class="choice-art"><img src="${collectionImage(p.occasion)}" alt=""><span class="choice-icon">${icon('box')}</span>${b.package?.id === p.id ? '<span class="selected-tag">✓ Selected</span>' : ''}</div><div class="choice-body"><small>${esc(p.occasion)}</small><h4>${esc(p.name)}</h4><strong>${money(p.price)}</strong><span class="choice-meta">${p.contents.length} items · ${p.events.length} events</span><button type="button" class="btn ${b.package?.id === p.id ? 'primary' : 'secondary'}" data-act="preview-package" data-id="${esc(p.id)}">${icon('eye')} ${b.package?.id === p.id ? 'Review / customize' : 'View & customize'}</button></div></article>`).join('')}</div>${available.length ? '' : '<p class="hint">No active package for this occasion. Add one in Manage Packages.</p>'}</section>`;
 }
@@ -2248,7 +2422,7 @@ function bookingEditor() {
   const steps = `<div class="steps">${stages.map((s, i) => `<button class="${i === step ? 'active' : i < step ? 'done' : ''}" data-act="step" data-id="${i}" ${i === step ? 'aria-current="step"' : ''}><i>${i < step ? '✓' : i + 1}</i><span>${s}</span></button>`).join('')}</div>`;
   let body = '';
   if (step === 0) {
-    body = `<div class="section-label">Client information</div><div class="form-grid">${field('Booking reference', 'ref', b.ref, 'text', 'b', 'readonly')}${field('Booking date', 'date', b.date, 'date')}${select('Occasion', 'occasion', occasionNames(), b.occasion)}${select('Booking status', 'status', statuses, b.status)}<label class="field wide"><span>Existing customer (optional)</span><select data-b="customerId"><option value="">New customer</option>${state.customers.map((c) => `<option value="${esc(c.id)}" ${b.customerId === c.id ? 'selected' : ''}>${esc(c.name + ' · ' + c.phone)}</option>`).join('')}</select></label>${field('Client name *', 'name', b.name, 'text', 'b', NAME)}${field('Phone *', 'phone', b.phone, 'tel', 'b', TEL)}${field('WhatsApp', 'whatsapp', b.whatsapp, 'tel', 'b', TEL)}${field('Email', 'email', b.email, 'email', 'b', MAIL)}${area('Address', 'address', b.address)}</div><div class="section-label">${esc(b.occasion)} information</div><div class="form-grid">${field('Function date *', 'eventDate', b.eventDate, 'date')}${field('Function location & address', 'location', b.location)}${isWedding(b.occasion) ? `${field('Bride shoot location & address', 'brideLocation', b.brideLocation)}${field('Bride shoot start time', 'brideTime', b.brideTime, 'time')}${field('Groom shoot location & address', 'groomLocation', b.groomLocation)}${field('Groom shoot start time', 'groomTime', b.groomTime, 'time')}${field('Reception location', 'receptionLocation', b.receptionLocation)}${field('Reception time (max. 2.5 hours)', 'receptionTime', b.receptionTime, 'time')}` : ''}${field('Function start time', 'start', b.start, 'time')}${field('Function end time', 'end', b.end, 'time')}${field('Photography start time', 'photoStart', b.photoStart, 'time')}${field('Photography end time', 'photoEnd', b.photoEnd, 'time')}${area('Additional services / instructions', 'additional', b.additional)}</div><div class="section-label">Payment details</div>${packageChoices(b)}${b.package ? paymentEditor(b) : '<p class="hint">Select the collection to enter payment details.</p>'}`;
+    body = `<div class="section-label">Client information</div><div class="form-grid">${field('Booking reference', 'ref', b.ref, 'text', 'b', 'readonly')}${field('Booking date', 'date', b.date, 'date')}${select('Occasion', 'occasion', [...new Set([...occasionNames(), ...(state.bookings.some(x => x.id === b.id) ? [b.occasion] : [])])], b.occasion)}${select('Booking status', 'status', statuses, b.status)}<label class="field wide"><span>Existing customer (optional)</span><select data-b="customerId"><option value="">New customer</option>${state.customers.map((c) => `<option value="${esc(c.id)}" ${b.customerId === c.id ? 'selected' : ''}>${esc(c.name + ' · ' + c.phone)}</option>`).join('')}</select></label>${field('Client name *', 'name', b.name, 'text', 'b', NAME)}${field('Phone *', 'phone', b.phone, 'tel', 'b', TEL)}${field('WhatsApp', 'whatsapp', b.whatsapp, 'tel', 'b', TEL)}${field('Email', 'email', b.email, 'email', 'b', MAIL)}${area('Address', 'address', b.address)}</div><div class="section-label">${esc(b.occasion)} information</div><div class="form-grid">${field('Function date *', 'eventDate', b.eventDate, 'date')}${field('Function location & address', 'location', b.location)}${isWedding(b.occasion) ? `${field('Bride shoot location & address', 'brideLocation', b.brideLocation)}${field('Bride shoot start time', 'brideTime', b.brideTime, 'time')}${field('Groom shoot location & address', 'groomLocation', b.groomLocation)}${field('Groom shoot start time', 'groomTime', b.groomTime, 'time')}${field('Reception location', 'receptionLocation', b.receptionLocation)}${field('Reception time (max. 2.5 hours)', 'receptionTime', b.receptionTime, 'time')}` : ''}${field('Function start time', 'start', b.start, 'time')}${field('Function end time', 'end', b.end, 'time')}${field('Photography start time', 'photoStart', b.photoStart, 'time')}${field('Photography end time', 'photoEnd', b.photoEnd, 'time')}${area('Additional services / instructions', 'additional', b.additional)}</div><div class="section-label">Payment details</div>${packageChoices(b)}${b.package ? paymentEditor(b) : '<p class="hint">Select the collection to enter payment details.</p>'}`;
   }
   if (step === 1) {
     body = `<div class="section-label">Selected package details</div><p class="muted">Untick any contents or events the client does not need. Changes apply to this booking only.</p>${b.package ? `<div class="selected-banner"><img class="selected-art" src="${collectionImage(b.occasion)}" alt=""><div><div class="eyebrow">SELECTED COLLECTION</div><h2>${esc(b.occasion + ' ' + b.package.name)}</h2><p>Original price ${money(b.package.price)} · Agreed price ${money(b.price)} · Initial booking ${money(b.package.deposit)}</p></div></div>${b.package.note ? `<div class="warning">${esc(b.package.note)}</div>` : ''}<div class="form-split"><section class="inset"><h3>${icon('box')} Package contents</h3>${b.contents.map((c, i) => `<label class="check-row"><input type="checkbox" data-content="${i}" ${c.selected ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}${btn('Add custom content', 'add-content', '', 'plus')}</section><section class="inset" id="included-event-fields" tabindex="-1"><h3>${icon('calendar')} Included events</h3>${b.events.map((e, i) => `<label class="check-row"><input type="checkbox" data-event-check="${i}" ${e.selected ? 'checked' : ''}><span>${esc(e.label)}</span></label>`).join('')}${btn('Add custom event', 'add-event', '', 'plus')}<p class="muted">${b.events.filter((e) => e.selected).length} of ${b.events.length} selected</p></section></div>${albumPicker(b)}<div class="section-label">Selected event schedules</div>${b.events.map((e, i) => (e.selected ? `<section class="inset event-form"><h3>${esc(e.label)}</h3><div class="form-grid">${field('Date', i + '.date', e.date, 'date', 'ev')}${field('Location', i + '.location', e.location, 'text', 'ev')}${field('Start time', i + '.start', e.start, 'time', 'ev')}${field('End time', i + '.end', e.end, 'time', 'ev')}</div></section>` : '')).join('')}${area('Customization notes', 'notes', b.notes)}<p class="hint">Deselected events are recorded in the printed agreement. Price is not automatically reduced.</p>` : empty('Choose a package to continue')}`;
@@ -3443,60 +3617,42 @@ document.addEventListener('click', async (e) => {
   break;
 }
     case 'delete-occasion': {
-  if (!occasionNames().includes(id)) break;
+      if (!occasionNames().includes(id)) break;
 
-  if (
-    state.packages.some((p) => p.occasion === id) ||
-    state.bookings.some((b) => b.occasion === id)
-  ) {
-    studioAlert({
-      title: 'Occasion is in use',
-      text: 'Move or remove its packages and bookings before deleting this occasion.',
-      kind: 'info',
-    });
+      await catalogWrite(t, async () => {
+        const existing = backendOccasion(id);
 
-    break;
-  }
+        if (!existing) {
+          notify('Cannot find this occasion on the server.');
+          return;
+        }
 
-  await catalogWrite(t, async () => {
-    const existing = backendOccasion(id);
+        const confirmed = await confirmAction(
+          'Move this occasion to Deleted Records? ' +
+          'Associated packages will be hidden from new bookings. ' +
+          'Existing bookings, payments and contracts will be preserved.'
+        );
 
-    if (!existing) {
-      notify('Cannot delete a local-only occasion until migration.');
-      return;
+        if (!confirmed) return;
+
+        await occasionService.remove(existing.id);
+
+        await synchronizeStudio();
+
+        if (filter === id) filter = 'All';
+
+        if (calendarOccasion === id) {
+          calendarOccasion = 'All';
+        }
+
+        render();
+
+        notify('Occasion deleted successfully');
+      });
+
+      break;
     }
 
-    if (
-      !(await confirmAction('Delete this occasion?'))
-    ) {
-      return;
-    }
-
-    await occasionService.remove(existing.id);
-
-    state.backendOccasions =
-      state.backendOccasions.filter(
-        (o) => o.id !== existing.id
-      );
-
-    state.occasions = state.occasions.filter(
-      (o) => o !== id
-    );
-
-    state.weddingOccasions = (
-      state.weddingOccasions || []
-    ).filter((o) => o !== id);
-
-    delete state.occasionImages?.[id];
-
-    save();
-    render();
-
-    notify('Occasion moved to Deleted records');
-  });
-
-  break;
-}
     case 'occasion-package':
   route('Manage Packages');
   filter = id;
@@ -4675,3 +4831,65 @@ document.addEventListener('fullscreenchange', () => {
   b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
   b.dataset.tooltip = on ? 'Exit full screen' : 'Full screen';
 });
+
+
+/* Mini booking status management */
+document.addEventListener('change', async event => {
+
+  const t = event.target;
+
+  if (!t.matches?.('[data-mini-status-id]')) {
+    return;
+  }
+
+  const target = state.miniBookings.find(
+    item => item.id === t.dataset.miniStatusId
+  );
+
+  if (!target || t.disabled) {
+    return;
+  }
+
+  const next = t.value;
+  const previous = target.status || 'Pending';
+
+  t.value = previous;
+
+  if (!BOOKING_STATUSES.includes(next)) {
+    return;
+  }
+
+  if (next === previous) {
+    return;
+  }
+
+  if (
+    next === 'Cancelled' &&
+    !await confirmAction(
+      'Cancel this mini booking? Payment history will be retained.'
+    )
+  ) {
+    return;
+  }
+
+  await serverWrite(t, async () => {
+
+    if (!target.updatedAt) {
+      reject(
+        'Migrate this local mini booking before updating its status.'
+      );
+    }
+
+    await miniBookingService.updateStatus(
+      target.id,
+      next
+    );
+
+    await finishWrite(
+      'Mini booking status saved'
+    );
+
+  });
+
+});
+

@@ -67,7 +67,7 @@ function handleError(error, res, next) {
 export async function createMiniBooking(req, res, next) {
   try {
     const { data, error } = await supabaseAdmin.rpc(
-      'create_mini_booking',
+      'studio_create_mini_with_team',
       {
         p_data: {
           ...req.body,

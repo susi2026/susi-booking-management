@@ -402,8 +402,17 @@ export async function loadStudioData(state) {
     ),
   ]);
 
+  const archivedResponse = await occasionService.trash();
+
+  const archivedOccasions = archivedResponse.data;
+
+  if (!Array.isArray(archivedOccasions)) {
+    throw new Error('Invalid archived occasions response.');
+  }
+
   const occasionMap = new Map(
-    occasions.map((row) => [row.id, row.name])
+    [...archivedOccasions, ...occasions]
+      .map(row => [row.id, row.name])
   );
 
   const deletedIds = trash.map((row) => row.id);
@@ -425,7 +434,7 @@ export async function loadStudioData(state) {
 
     weddingOccasions: [
       ...new Set([
-        ...occasions
+        ...[...occasions, ...archivedOccasions]
           .filter((row) => row.is_wedding)
           .map((row) => row.name),
       ]),
@@ -482,7 +491,15 @@ export async function loadStudioData(state) {
     backendDashboard: dashboard.data,
 
     backendOccasions: occasions,
-    backendTrash: trash,
+    backendTrash: [
+      ...trash.filter(row => row.entity_type !== 'occasions'),
+      ...archivedOccasions.map(row => ({
+        entity_type: 'occasions',
+        id: row.id,
+        label: row.name,
+        deleted_at: row.deleted_at
+      }))
+    ],
 
     backendSyncedAt: new Date().toISOString(),
   };
